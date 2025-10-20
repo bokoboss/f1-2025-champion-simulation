@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>F1 2025 Monte Carlo Simulation (Final X Design)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: F1 Telemetry Dark -->
+    <!-- Application Structure Plan: A complete redesign of the v9 dashboard to match a high-tech F1 aesthetic. The underlying structure and data model remain the same, but the entire frontend is overhauled with a dark theme, glassmorphism cards, and neon accents. This focuses purely on the UX/UI upgrade requested by the user. -->
+    <!-- Visualization & Content Choices: All charts are re-themed for a dark background, with updated colors for grids, labels, and legends to ensure readability. The UI cards and buttons are redesigned to be more futuristic and aligned with motorsport visuals. The goal is to make the existing, complete data set feel more exciting and professional. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body { font-family: 'Sarabun', sans-serif; background-color: #111827; color: #E5E7EB; }
+        .f1-card { background-color: rgba(31, 41, 55, 0.5); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 1rem; padding: 1.5rem; }
+        .chart-container { position: relative; width: 100%; }
+        .h-donut { height: 300px; max-height: 400px; max-width: 400px; margin-left: auto; margin-right: auto; }
+        .h-line { height: 300px; max-height: 400px; }
+        @media (min-width: 768px) { .h-donut { height: 350px; } .h-line { height: 350px; } }
+        .text-gradient-f1 { background: linear-gradient(90deg, #ca6702, #ee9b00, #005f73); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .sim-btn { background-color: #4f46e5; color: white; transition: all 0.2s ease-in-out; border: 1px solid #6366f1; }
+        .sim-btn:hover { background-color: #6366f1; box-shadow: 0 0 15px rgba(99, 102, 241, 0.5); }
+        .sim-btn:disabled { background-color: #4b5563; border-color: #6b7280; cursor: not-allowed; box-shadow: none; }
+        .loading-spinner { border: 4px solid rgba(255,255,255, 0.2); border-left-color: #818cf8; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .preset-btn { transition: all 0.2s ease-in-out; border: 2px solid transparent; background-color: rgba(55, 65, 81, 0.5); }
+        .preset-btn.active { border-color: #818cf8; transform: scale(1.05); box-shadow: 0 0 20px rgba(129, 140, 248, 0.3); }
+        .race-btn { transition: all 0.2s ease-in-out; background-color: #374151; color: #d1d5db; }
+        .race-btn.active { background-color: #4f46e5; color: white; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto p-4 md:p-8">
+
+        <header class="text-center my-12">
+            <h1 class="text-4xl md:text-6xl font-extrabold text-gradient-f1 mb-4">F1 2025 Championship Simulation</h1>
+            <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto">Final X Edition: The Ultimate Analysis</p>
+        </header>
+
+        <main class="space-y-12">
+
+            <section class="f1-card fade-in">
+                <h2 class="text-3xl font-bold text-center mb-2 text-white">1. Select Simulation Scenario</h2>
+                <p id="preset-description" class="text-center text-gray-400 mb-6 max-w-2xl mx-auto"></p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="preset-buttons"></div>
+            </section>
+
+            <section class="f1-card fade-in" style="animation-delay: 100ms;">
+                <h2 class="text-3xl font-bold text-center mb-4 text-white">2. Simulation Parameters</h2>
+                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-2 overflow-x-auto">
+                        <h3 class="font-bold text-center mb-2 text-gray-300">Driver Strengths & Historical Data</h3>
+                        <table class="w-full min-w-max text-left text-sm">
+                            <thead>
+                                <tr class="border-b border-gray-700"><th class="p-2">Parameter</th><th class="p-2 text-center" style="color:#ca6702">PIA</th><th class="p-2 text-center" style="color:#ee9b00">NOR</th><th class="p-2 text-center" style="color:#005f73">VER</th></tr>
+                            </thead>
+                            <tbody id="strengths-table-body" class="divide-y divide-gray-700"></tbody>
+                        </table>
+                    </div>
+                     <div class="overflow-x-auto">
+                        <h3 class="font-bold text-center mb-2 text-gray-300">Track Characteristics</h3>
+                         <table class="w-full min-w-max text-left text-sm">
+                             <thead><tr class="border-b border-gray-700"><th class="p-2">Track</th><th class="p-2 text-center">Type</th><th class="p-2 text-center">Sprint?</th><th class="p-2 text-center">Rain?</th></tr></thead>
+                             <tbody id="track-params-table" class="divide-y divide-gray-700"></tbody>
+                         </table>
+                     </div>
+                </div>
+            </section>
+
+            <section class="f1-card fade-in" style="animation-delay: 200ms;">
+                 <h2 class="text-3xl font-bold text-center mb-4 text-white">3. Run Simulation</h2>
+                <div class="flex flex-col items-center">
+                    <div class="mb-4 w-full max-w-md">
+                        <label for="iterations" class="block text-gray-300 font-semibold mb-2 text-center">Simulation Iterations: <span id="iterations-label" class="font-bold text-indigo-400">10,000</span></label>
+                        <input type="range" id="iterations" min="1000" max="20000" value="10000" step="1000" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-indigo-500">
+                    </div>
+                    <button id="run-sim-btn" class="sim-btn font-bold py-3 px-8 rounded-lg text-lg inline-flex items-center space-x-2 shadow-lg">
+                        <span id="btn-text">🚀 RUN SIMULATION</span>
+                        <div id="loading" class="loading-spinner hidden"></div>
+                    </button>
+                </div>
+            </section>
+            
+            <section id="results" class="hidden space-y-12">
+                <h2 class="text-4xl font-bold text-center text-white fade-in">4. Simulation Results <span id="iterations-ran-display" class="text-indigo-400"></span></h2>
+                
+                <div class="f1-card fade-in">
+                    <h3 class="text-xl font-bold text-center mb-4 text-white">Overall: World Championship Probability</h3>
+                    <div class="chart-container h-donut"><canvas id="championshipChart"></canvas></div>
+                </div>
+
+                <div class="f1-card fade-in">
+                    <h3 class="text-xl font-bold text-center mb-4 text-white">Deep Dive: Simulated Race-by-Race Outcome</h3>
+                    <div class="flex justify-center flex-wrap gap-2 mb-6" id="race-buttons"></div>
+                    <div id="race-outcome-content" class="min-h-[150px]"></div>
+                </div>
+
+                <div class="f1-card fade-in">
+                    <h3 class="text-xl font-bold text-center mb-4 text-white">The Story: Simulated Championship Trajectory</h3>
+                    <div class="chart-container h-line"><canvas id="trajectoryChart"></canvas></div>
+                </div>
+                
+                <div class="f1-card fade-in">
+                    <h3 class="text-xl font-bold text-center mb-6 text-white">Verdict: Most Likely Championship Standings</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="summary-standings-content"></div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        let championshipChart, trajectoryChart;
+        let currentConfig = {};
+
+        const presets = {
+            'latest-analysis': {
+                title: 'ตามฟอร์มล่าสุด', icon: '🏆', description: 'สถานการณ์ที่สมจริงที่สุด อิงตามข้อมูลล่าสุดทั้งหมด',
+                params: { 
+                    piastri: { r: 9.2, d: 0.04, w: 0.3, s: { altitude: 0.2, power: 0.4, high_speed: 0.9, balanced: 0.7 } }, norris: { r: 9.3, d: 0.03, w: 0.4, s: { altitude: 0.3, power: 0.5, high_speed: 0.8, balanced: 0.8 } },
+                    verstappen: { r: 9.5, d: 0.03, w: 1.0, s: { altitude: 1.2, power: 0.9, high_speed: 0.5, balanced: 0.4 } }, leclerc: { r: 8.9, d: 0.06, w: 0.8, s: { altitude: 0.4, power: 0.8, high_speed: 0.4, balanced: 0.5 } },
+                    hamilton: { r: 8.6, d: 0.05, w: 0.9, s: { altitude: 0.1, power: 0.5, high_speed: 0.3, balanced: 0.3 } }, russell: { r: 8.9, d: 0.04, w: 0.5, s: { altitude: 0.2, power: 0.4, high_speed: 0.6, balanced: 0.7 } },
+                    antonelli: { r: 8.2, d: 0.08, w: 0.4, s: { altitude: 0.1, power: 0.2, high_speed: 0.3, balanced: 0.2 } }
+                }
+            },
+            'mclaren-dominance': {
+                title: 'McLaren ผงาด', icon: '🚀', description: 'สถานการณ์ที่ McLaren กลับมามี Performance เหนือกว่าทีมอื่นอย่างชัดเจน',
+                params: { 
+                    piastri: { r: 9.6, d: 0.03, w: 0.4, s: { altitude: 0.3, power: 0.6, high_speed: 1.0, balanced: 0.9 } }, norris: { r: 9.7, d: 0.03, w: 0.5, s: { altitude: 0.4, power: 0.7, high_speed: 0.9, balanced: 1.0 } },
+                    verstappen: { r: 9.2, d: 0.05, w: 1.0, s: { altitude: 1.0, power: 0.7, high_speed: 0.4, balanced: 0.3 } }, leclerc: { r: 8.9, d: 0.06, w: 0.8, s: { altitude: 0.4, power: 0.8, high_speed: 0.4, balanced: 0.5 } },
+                    hamilton: { r: 8.6, d: 0.05, w: 0.9, s: { altitude: 0.1, power: 0.5, high_speed: 0.3, balanced: 0.3 } }, russell: { r: 8.9, d: 0.04, w: 0.5, s: { altitude: 0.2, power: 0.4, high_speed: 0.6, balanced: 0.7 } },
+                    antonelli: { r: 8.2, d: 0.08, w: 0.4, s: { altitude: 0.1, power: 0.2, high_speed: 0.3, balanced: 0.2 } }
+                }
+            },
+            'verstappen-masterclass': {
+                title: 'Verstappen ไล่บี้', icon: '🧠', description: 'สถานการณ์ที่ Verstappen อยู่ในฟอร์มที่ดีที่สุด และ Red Bull ทำงานได้ไร้ที่ติ',
+                params: { 
+                    piastri: { r: 9.0, d: 0.05, w: 0.2, s: { altitude: 0.1, power: 0.3, high_speed: 0.7, balanced: 0.4 } }, norris: { r: 9.1, d: 0.05, w: 0.3, s: { altitude: 0.2, power: 0.4, high_speed: 0.6, balanced: 0.5 } },
+                    verstappen: { r: 10.0, d: 0.01, w: 1.2, s: { altitude: 1.5, power: 1.2, high_speed: 0.7, balanced: 0.6 } }, leclerc: { r: 8.8, d: 0.07, w: 0.8, s: { altitude: 0.4, power: 0.8, high_speed: 0.4, balanced: 0.5 } },
+                    hamilton: { r: 8.5, d: 0.06, w: 0.9, s: { altitude: 0.1, power: 0.5, high_speed: 0.3, balanced: 0.3 } }, russell: { r: 8.8, d: 0.05, w: 0.5, s: { altitude: 0.2, power: 0.4, high_speed: 0.6, balanced: 0.7 } },
+                    antonelli: { r: 8.1, d: 0.09, w: 0.4, s: { altitude: 0.1, power: 0.2, high_speed: 0.3, balanced: 0.2 } }
+                }
+            },
+            'chaotic-finale': {
+                title: 'บทสรุปสุดโกลาหล', icon: '⛈️', description: 'สถานการณ์ที่ 5 สนามสุดท้ายเต็มไปด้วยฝนและความผิดพลาด (DNF) สูงกว่าปกติ',
+                params: { 
+                    piastri: { r: 9.2, d: 0.10, w: 0.3, s: { altitude: 0.2, power: 0.4, high_speed: 0.9, balanced: 0.7 } }, norris: { r: 9.3, d: 0.10, w: 0.4, s: { altitude: 0.3, power: 0.5, high_speed: 0.8, balanced: 0.8 } },
+                    verstappen: { r: 9.5, d: 0.08, w: 1.0, s: { altitude: 1.2, power: 0.9, high_speed: 0.5, balanced: 0.4 } }, leclerc: { r: 8.9, d: 0.12, w: 0.8, s: { altitude: 0.4, power: 0.8, high_speed: 0.4, balanced: 0.5 } },
+                    hamilton: { r: 8.6, d: 0.11, w: 0.9, s: { altitude: 0.1, power: 0.5, high_speed: 0.3, balanced: 0.3 } }, russell: { r: 8.9, d: 0.09, w: 0.5, s: { altitude: 0.2, power: 0.4, high_speed: 0.6, balanced: 0.7 } },
+                    antonelli: { r: 8.2, d: 0.15, w: 0.4, s: { altitude: 0.1, power: 0.2, high_speed: 0.3, balanced: 0.2 } }
+                }
+            }
+        };
+
+        const config = {
+            drivers: [
+                { id: 'piastri', name: 'Piastri', color: '#ca6702' }, { id: 'norris', name: 'Norris', color: '#ee9b00' },
+                { id: 'verstappen', name: 'Verstappen', color: '#005f73' }, { id: 'leclerc', name: 'Leclerc', color: '#D90429' },
+                { id: 'hamilton', name: 'Hamilton', color: '#EF476F' }, { id: 'russell', name: 'Russell', color: '#00A6A6' },
+                { id: 'antonelli', name: 'Antonelli', color: '#66D2D2' }, { id: 'other', name: 'Other', r: 8.0, d: 0.05, s: {} }
+            ],
+            races: [
+                { key: 'mexico', name: 'Mexico', type: 'altitude', rainChance: 0.05, hasSprint: false }, 
+                { key: 'brazil', name: 'Brazil', type: 'balanced', rainChance: 0.60, hasSprint: true },
+                { key: 'vegas', name: 'Las Vegas', type: 'power', rainChance: 0.01, hasSprint: false }, 
+                { key: 'qatar', name: 'Qatar', type: 'high_speed', rainChance: 0.01, hasSprint: true },
+                { key: 'abudhabi', name: 'Abu Dhabi', type: 'balanced', rainChance: 0.01, hasSprint: false }
+            ],
+            pointsSystem: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], sprintPointsSystem: [8, 7, 6, 5, 4, 3, 2, 1]
+        };
+        const initialData = {
+            points: { 'piastri': 346, 'norris': 332, 'verstappen': 306, 'leclerc': 0, 'hamilton': 0, 'russell': 0, 'antonelli': 0 },
+            wins: { 'piastri': 6, 'norris': 4, 'verstappen': 5, 'leclerc': 2, 'hamilton': 0, 'russell': 1, 'antonelli': 0 }
+        };
+
+        let lastResults = {};
+
+        function applyPreset(presetKey) {
+            const preset = presets[presetKey];
+            currentConfig = preset.params;
+            document.getElementById('preset-description').textContent = preset.description;
+            const strengthsBody = document.getElementById('strengths-table-body');
+            strengthsBody.innerHTML = `
+                <tr><td class="p-2 font-semibold">คะแนนเริ่มต้น</td><td class="p-2 text-center font-medium">${initialData.points.piastri}</td><td class="p-2 text-center font-medium">${initialData.points.norris}</td><td class="p-2 text-center font-medium">${initialData.points.verstappen}</td></tr>
+                <tr><td class="p-2 font-semibold">จำนวนครั้งที่ชนะ (สะสม)</td><td class="p-2 text-center font-bold">${initialData.wins.piastri}</td><td class="p-2 text-center font-bold">${initialData.wins.norris}</td><td class="p-2 text-center font-bold">${initialData.wins.verstappen}</td></tr>
+                <tr><td class="p-2 font-semibold">Altitude Bonus</td>${config.drivers.filter(d=>d.id.match(/pia|nor|ver/)).map(d => `<td class="p-2 text-center font-medium">${currentConfig[d.id].s.altitude.toFixed(1)}</td>`).join('')}</tr>
+                <tr><td class="p-2 font-semibold">Power Circuit Bonus</td>${config.drivers.filter(d=>d.id.match(/pia|nor|ver/)).map(d => `<td class="p-2 text-center font-medium">${currentConfig[d.id].s.power.toFixed(1)}</td>`).join('')}</tr>
+                <tr><td class="p-2 font-semibold">High-speed Bonus</td>${config.drivers.filter(d=>d.id.match(/pia|nor|ver/)).map(d => `<td class="p-2 text-center font-medium">${currentConfig[d.id].s.high_speed.toFixed(1)}</td>`).join('')}</tr>
+            `;
+            document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.preset === presetKey));
+        }
+
+        function simulateEvent(race, isSprint = false) {
+            let eventScores = [];
+            const isWet = Math.random() < race.rainChance;
+            for (const driver of config.drivers) {
+                const dParams = currentConfig[driver.id] || driver;
+                const dnfModifier = isSprint ? 0.5 : 1;
+                if (Math.random() < (dParams.d * dnfModifier)) { eventScores.push({ id: driver.id, score: -1 }); continue; }
+                let tBonus = dParams.s[race.type] || 0;
+                let wBonus = isWet ? (dParams.w || 0) : 0;
+                let rFactor = (Math.random() - 0.5) * (isSprint ? 3 : 4);
+                eventScores.push({ id: driver.id, score: dParams.r + tBonus + wBonus + rFactor });
+            }
+            return eventScores.sort((a, b) => b.score - a.score);
+        }
+
+        function runSimulation(iterations) {
+            let finalStandings = {};
+            ['piastri', 'norris', 'verstappen'].forEach(id => finalStandings[id] = { p1: 0, p2: 0, p3: 0 });
+            let totalPoints = { piastri: 0, norris: 0, verstappen: 0 };
+            let raceOutcomes = {};
+            config.races.forEach(r => raceOutcomes[r.key] = {sprint: [], gp: []});
+            let trajectory = {};
+            config.races.forEach(r => trajectory[r.key] = { piastri: 0, norris: 0, verstappen: 0 });
+
+            for (let i = 0; i < iterations; i++) {
+                let seasonPoints = { ...initialData.points };
+                let seasonWins = { ...initialData.wins };
+
+                for (const race of config.races) {
+                    if(race.hasSprint) {
+                        const sprintResults = simulateEvent(race, true);
+                        sprintResults.forEach((res, index) => {
+                            if (seasonPoints[res.id] !== undefined) seasonPoints[res.id] += config.sprintPointsSystem[index] || 0;
+                            if (index < 3) raceOutcomes[race.key].sprint.push(res.id);
+                        });
+                    }
+                    const gpResults = simulateEvent(race, false);
+                    gpResults.forEach((res, index) => {
+                        if (seasonPoints[res.id] !== undefined) seasonPoints[res.id] += config.pointsSystem[index] || 0;
+                        if (index === 0 && seasonWins[res.id] !== undefined) seasonWins[res.id]++;
+                        if (index < 3) raceOutcomes[race.key].gp.push(res.id);
+                    });
+                    Object.keys(trajectory[race.key]).forEach(d => trajectory[race.key][d] += seasonPoints[d]);
+                }
+                
+                Object.keys(totalPoints).forEach(id => totalPoints[id] += seasonPoints[id]);
+                
+                const contenders = ['piastri', 'norris', 'verstappen'];
+                const sortedContenders = contenders.sort((a, b) => {
+                    if (seasonPoints[b] !== seasonPoints[a]) return seasonPoints[b] - seasonPoints[a];
+                    return seasonWins[b] - seasonWins[a];
+                });
+                
+                if (finalStandings[sortedContenders[0]]) finalStandings[sortedContenders[0]].p1++;
+                if (finalStandings[sortedContenders[1]]) finalStandings[sortedContenders[1]].p2++;
+                if (finalStandings[sortedContenders[2]]) finalStandings[sortedContenders[2]].p3++;
+            }
+            Object.keys(trajectory).forEach(r => Object.keys(trajectory[r]).forEach(d => trajectory[r][d] /= iterations));
+            return { finalStandings, totalPoints, raceOutcomes, trajectory };
+        }
+
+        const chartJsDefaultColor = '#9ca3af';
+        Chart.defaults.color = chartJsDefaultColor;
+
+        function updateUI(results, iterations) {
+            const { finalStandings, trajectory } = results;
+            lastResults = results;
+            document.getElementById('iterations-ran-display').textContent = `(${iterations.toLocaleString()})`;
+
+            const wins = { piastri: finalStandings.piastri.p1, norris: finalStandings.norris.p1, verstappen: finalStandings.verstappen.p1 };
+            const donughtCtx = document.getElementById('championshipChart').getContext('2d');
+            if (championshipChart) championshipChart.destroy();
+            championshipChart = new Chart(donughtCtx, {
+                type: 'doughnut', data: { labels: [`Piastri`, `Norris`, `Verstappen`], datasets: [{ data: [wins.piastri, wins.norris, wins.verstappen], backgroundColor: [config.drivers[0].color, config.drivers[1].color, config.drivers[2].color], borderColor: 'rgba(31, 41, 55, 0.5)', borderWidth: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: chartJsDefaultColor } }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${(ctx.raw / iterations * 100).toFixed(1)}%` } } } }
+            });
+
+            const lineCtx = document.getElementById('trajectoryChart').getContext('2d');
+            if (trajectoryChart) trajectoryChart.destroy();
+            trajectoryChart = new Chart(lineCtx, {
+                type: 'line', data: {
+                    labels: config.races.map(r => r.name), datasets: [
+                        { label: 'Piastri', data: config.races.map(r => trajectory[r.key].piastri), borderColor: config.drivers[0].color, backgroundColor: `${config.drivers[0].color}33`, fill: true, tension: 0.1 },
+                        { label: 'Norris', data: config.races.map(r => trajectory[r.key].norris), borderColor: config.drivers[1].color, backgroundColor: `${config.drivers[1].color}33`, fill: true, tension: 0.1 },
+                        { label: 'Verstappen', data: config.races.map(r => trajectory[r.key].verstappen), borderColor: config.drivers[2].color, backgroundColor: `${config.drivers[2].color}33`, fill: true, tension: 0.1 },
+                    ]
+                }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: chartJsDefaultColor } } }, scales: { y: { title: { display: true, text: 'คะแนนสะสม', color: chartJsDefaultColor }, grid: { color: 'rgba(255,255,255,0.1)' } }, x: { grid: { color: 'rgba(255,255,255,0.1)' } } } }
+            });
+            
+            updateRaceOutcomeUI(config.races[0].key, iterations);
+            updateSummaryUI(results, iterations);
+            document.getElementById('results').classList.remove('hidden');
+        }
+        
+        function updateSummaryUI(results, iterations) {
+            const { finalStandings, totalPoints } = results;
+            const summaryContainer = document.getElementById('summary-standings-content');
+            summaryContainer.innerHTML = '';
+            for(let i = 1; i <= 3; i++) {
+                let mostLikelyDriverId = 'piastri', highestProb = 0;
+                ['piastri', 'norris', 'verstappen'].forEach(id => {
+                    const prob = finalStandings[id][`p${i}`] / iterations;
+                    if (prob > highestProb) { highestProb = prob; mostLikelyDriverId = id; }
+                });
+                const driver = config.drivers.find(d => d.id === mostLikelyDriverId);
+                const avgPoints = (totalPoints[driver.id] / iterations).toFixed(0);
+                summaryContainer.innerHTML += `
+                    <div class="p-4 rounded-lg text-center border-2" style="border-color: ${driver.color}; background-color: ${driver.color}1A;">
+                        <p class="font-semibold" style="color:${driver.color};">อันดับที่ ${i}</p>
+                        <p class="text-2xl font-bold my-1 text-white">${driver.name}</p>
+                        <p class="text-4xl font-extrabold text-white">${(highestProb * 100).toFixed(1)}%</p>
+                        <p class="text-sm text-gray-400">มีโอกาสจบอันดับนี้</p>
+                        <hr class="my-3" style="border-color: ${driver.color}50;">
+                        <p class="text-sm text-gray-300">คะแนนเฉลี่ย: <strong class="text-white">${avgPoints}</strong></p>
+                    </div>`;
+            }
+        }
+
+        function updateRaceOutcomeUI(raceKey, iterations) {
+            const race = config.races.find(r => r.key === raceKey);
+            const outcomes = lastResults.raceOutcomes[raceKey];
+            const contentEl = document.getElementById('race-outcome-content');
+            let finalHTML = '';
+
+            if (race.hasSprint) {
+                const sprintPodiums = outcomes.sprint.reduce((acc, driverId) => { acc[driverId] = (acc[driverId] || 0) + 1; return acc; }, {});
+                const sortedSprints = Object.entries(sprintPodiums).sort(([, a], [, b]) => b - a);
+                finalHTML += '<h4 class="font-bold text-center text-lg mb-4 text-white">ผลจำลอง Sprint</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center mb-6">';
+                for(let i=0; i < 3; i++) {
+                    if (sortedSprints[i]) {
+                        const driver = config.drivers.find(d => d.id === sortedSprints[i][0]);
+                        finalHTML += `<div class="p-3 rounded-lg text-sm" style="background-color: ${driver.color}2A;"><p class="font-bold" style="color:${driver.color};">P${i+1}: ${driver.name}</p><p class="text-gray-400">${(sortedSprints[i][1] / iterations * 100).toFixed(0)}%</p></div>`;
+                    } else { finalHTML += `<div></div>`; }
+                }
+                finalHTML += '</div>';
+            }
+
+            const gpPodiums = outcomes.gp.reduce((acc, driverId) => { acc[driverId] = (acc[driverId] || 0) + 1; return acc; }, {});
+            const sortedGPs = Object.entries(gpPodiums).sort(([, a], [, b]) => b - a);
+            finalHTML += `<h4 class="font-bold text-center text-lg mb-4 text-white">ผลจำลอง Grand Prix</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">`;
+            for(let i=0; i < 3; i++) {
+                if (sortedGPs[i]) {
+                    const driver = config.drivers.find(d => d.id === sortedGPs[i][0]);
+                    finalHTML += `<div class="p-3 rounded-lg" style="background-color: ${driver.color}2A;"><p class="text-3xl font-bold" style="color:${driver.color};">${i+1}</p><p class="font-semibold text-white">${driver.name}</p><p class="text-sm text-gray-400">มีโอกาสขึ้นโพเดี้ยม ${(sortedGPs[i][1] / iterations * 100).toFixed(0)}%</p></div>`;
+                } else { finalHTML += `<div></div>`; }
+            }
+            finalHTML += '</div>';
+
+            contentEl.innerHTML = finalHTML;
+            document.querySelectorAll('.race-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.race === raceKey));
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const iterationsSlider = document.getElementById('iterations'), iterationsLabel = document.getElementById('iterations-label');
+            const runBtn = document.getElementById('run-sim-btn'), btnText = document.getElementById('btn-text'), loadingSpinner = document.getElementById('loading');
+            const presetButtonsContainer = document.getElementById('preset-buttons'), raceButtonsContainer = document.getElementById('race-buttons');
+            const trackParamsTable = document.getElementById('track-params-table');
+
+            config.races.forEach(race => { trackParamsTable.innerHTML += `<tr><td class="p-2">${race.name}</td><td class="p-2 text-center">${race.type}</td><td class="p-2 text-center">${race.hasSprint ? '✔️' : '❌'}</td><td class="p-2 text-center">${(race.rainChance * 100).toFixed(0)}%</td></tr>`; });
+            
+            const presetKeys = Object.keys(presets);
+            presetKeys.forEach(key => {
+                const preset = presets[key], button = document.createElement('button');
+                button.className = 'preset-btn p-4 rounded-lg text-left'; button.dataset.preset = key;
+                button.innerHTML = `<h3 class="font-bold text-md text-white"><span class="text-xl mr-2">${preset.icon}</span>${preset.title}</h3><p class="text-xs text-gray-400 mt-1">${preset.description}</p>`;
+                button.addEventListener('click', () => applyPreset(key));
+                presetButtonsContainer.appendChild(button);
+            });
+            
+            config.races.forEach(race => {
+                const button = document.createElement('button');
+                button.className = 'race-btn px-4 py-2 rounded-lg font-semibold'; button.dataset.race = race.key;
+                button.textContent = race.name;
+                button.addEventListener('click', () => updateRaceOutcomeUI(race.key, parseInt(iterationsSlider.value)));
+                raceButtonsContainer.appendChild(button);
+            });
+            
+            iterationsSlider.addEventListener('input', (e) => { iterationsLabel.textContent = parseInt(e.target.value).toLocaleString(); });
+
+            runBtn.addEventListener('click', () => {
+                runBtn.disabled = true; btnText.textContent = 'SIMULATING...'; loadingSpinner.classList.remove('hidden'); document.getElementById('results').classList.add('hidden');
+                setTimeout(() => {
+                    const iterations = parseInt(iterationsSlider.value);
+                    const results = runSimulation(iterations);
+                    updateUI(results, iterations);
+                    runBtn.disabled = false; btnText.textContent = '🚀 RUN SIMULATION AGAIN'; loadingSpinner.classList.add('hidden');
+                }, 50);
+            });
+            
+            if (presetKeys.length > 0) { applyPreset(presetKeys[0]); }
+            runBtn.click();
+        });
+    </script>
+</body>
+</html>
